@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>우리집 고양이 쌓기 게임</title>
+    <!-- External Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+
+    <!-- CSS Design System -->
+    <style>
+        @font-face {
+            font-family: 'AyoungSYearning2019Handwriting';
+            src: url('https://cdn.jsdelivr.net/gh/Project-Noonnu/2607161334@2019/2019/Griun_AhyoungsHandwriteIn2019-Rg.woff2') format('woff2');
+            font-weight: 400;
+            font-display: swap;
+        }
+
+        :root {
+            --primary: #ffa000;
+            --primary-hover: #ff8f00;
+            --background: #f4f9ff;
+            --surface: #ffffff;
+            --on-surface-default: #3e2723;
+            --on-surface-de-emphasis: #705d56;
+            --error: #d4514f;
+            --outline: #d7ccc8;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--background);
+            color: var(--on-surface-default);
+            font-family: 'AyoungSYearning2019Handwriting', 'Malgun Gothic', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 전체 게임 프레임 */
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            height: calc(100vh - 20px);
+            max-height: 680px;
+            background: var(--surface);
+            border: 4px solid var(--on-surface-default);
+            border-radius: 28px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 16px 40px rgba(62, 39, 35, 0.12);
+        }
+
+        /* 캔버스 뷰포트 영역 */
+        #game-canvas {
+            flex-grow: 1;
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        /* 하단 제어 패널 */
+        #control-panel {
+            height: 110px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-top: 2px solid var(--on-surface-default);
+            background: #fffdf9;
+            z-index: 10;
+        }
+
+        /* 둥글둥글한 직사각형 모양의 소환 버튼 */
+        #btn-spawn {
+            padding: 10px 48px;
+            border-radius: 20px;
+            background: #e9f4f7;
+            border: 3px solid var(--on-surface-default);
+            font-family: 'AyoungSYearning2019Handwriting', 'Malgun Gothic', sans-serif;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 0 var(--on-surface-default);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.2s;
+            position: relative;
+            outline: none;
+        }
+        #btn-spawn:hover {
+            background-color: #c5d6dd;
+        }
+        #btn-spawn:active {
+            transform: translateY(6px);
+            box-shadow: none;
+        }
+        #btn-spawn:disabled {
+            background: #e0e0e0;
+            border-color: #9e9e9e;
+            box-shadow: none;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* 적정 한계선 레이아웃 */
+        #limit-line {
+            position: absolute;
+            top: 130px;
+            width: 100%;
+            height: 2px;
+            border-top: 3px dashed var(--error);
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        /* 경고 팝업 스타일 */
+        #warning-message {
+            display: none;
+            position: absolute;
+            top: 160px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--error);
+            color: #ffffff;
+            padding: 12px 24px;
+            border-radius: 20px;
+            font-family: 'AyoungSYearning2019Handwriting', sans-serif;
+            font-weight: 700;
+            font-size: 20px;
+            box-shadow: 0 8px 16px rgba(229, 57, 53, 0.3);
+            animation: blink 1s infinite, popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 25;
+            white-space: nowrap;
+            border: 3px solid var(--on-surface-default);
+        }
+
+        /* 말풍선 상자 없이 글씨 뒤에 얇은 외곽선만 둘러 가독성을 확보한 대사 연출 */
+        .pop-text {
+            position: absolute;
+            color: #e64a19;
+            font-family: 'AyoungSYearning2019Handwriting', sans-serif;
+            font-weight: bold;
+            font-size: 26px;
+            z-index: 35;
+            pointer-events: none;
+            transform-origin: center;
+            text-shadow: 
+                -2px -2px 0 #fff,  
+                 2px -2px 0 #fff,
+                -2px  2px 0 #fff,
+                 2px  2px 0 #fff;
+            animation: fadeUp 0.6s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        @keyframes popIn {
+            0% { transform: translateX(-50%) scale(0.6); opacity: 0; }
+            100% { transform: translateX(-50%) scale(1); opacity: 1; }
+        }
+        @keyframes fadeUp {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(0.9) rotate(-4deg); }
+            50% { transform: translate(-50%, -20px) scale(1.15) rotate(4deg); }
+            100% { opacity: 0; transform: translate(-50%, -50px) scale(0.95) rotate(0deg); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <!-- 게임 플레이 스크린 영역 -->
+    <div id="game-canvas">
+        <div id="limit-line"></div>
+        <div id="warning-message">⚠️ 고양이가 숨이 막힐 것 같아얌!</div>
+    </div>
+    <!-- 컨트롤 영역 (하단 배치된 둥근 직사각형 소환 버튼) -->
+    <div id="control-panel">
+        <button id="btn-spawn" title="고양이 소환">단지떨구기</button>
+    </div>
+</div>
+
+<script>
+    const { Engine, Render, Runner, Bodies, Composite, Events } = Matter;
+    const engine = Engine.create();
+    const gameCanvas = document.getElementById('game-canvas');
+    const spawnBtn = document.getElementById('btn-spawn');
+    const warningMsg = document.getElementById('warning-message');
+    const limitY = 130; // 적정 한계선 기준 높이 (Y축 좌표)
+
+    // 우리집 고양이 사진 파일 이름들을 배열에 지정
+    const catImages = [
+        'cat1.png',
+        'cat2.png',
+        'cat3.png',
+        'cat4.png'
+    ];
+
+    // 미리보기 및 파일 로드 실패시 사용될 컬러 풀백 리스트
+    const catEmojis = ['🐱', '😸', '😻', '😼', '😽', '😹'];
+    const catColors = ['#ffd54f', '#ffb74d', '#ff8a65', '#aed581', '#4db6ac', '#9575cd'];
+
+    // 이미지 프리로더 시스템
+    const preloadedImages = {};
+    catImages.forEach(src => {
+        const img = new Image();
+        img.src = src;
+        img.onload = () => {
+            preloadedImages[src] = img;
+        };
+        img.onerror = () => {
+            preloadedImages[src] = null;
+        };
+    });
+
+    const render = Render.create({
+        element: gameCanvas,
+        engine: engine,
+        options: {
+            width: 400,
+            height: 550,
+            wireframes: false,
+            background: 'transparent'
+        }
+    });
+
+    // 벽과 바닥 생성 (지형 충돌용 오브젝트)
+    const ground = Bodies.rectangle(200, 560, 400, 20, { isStatic: true, render: { visible: false } });
+    const leftWall = Bodies.rectangle(-10, 275, 20, 550, { isStatic: true, render: { visible: false } });
+    const rightWall = Bodies.rectangle(410, 275, 20, 550, { isStatic: true, render: { visible: false } });
+
+    Composite.add(engine.world, [ground, leftWall, rightWall]);
+
+    // 엔진 구동 시작
+    Render.run(render);
+    const runner = Runner.create();
+    Runner.run(runner, engine);
+
+    const cats = [];
+    const radius = 32; // 고양이 반경 지정
+
+    spawnBtn.addEventListener('click', () => {
+        // 무작위 이미지 및 이모지 색상 할당
+        const randomIndex = Math.floor(Math.random() * catImages.length);
+        const chosenImage = catImages[randomIndex];
+        const chosenEmoji = catEmojis[randomIndex % catEmojis.length];
+        const chosenColor = catColors[randomIndex % catColors.length];
+
+        // 랜덤 위치 스폰 (벽에 비비지 않도록 50px 여유)
+        const spawnX = Math.random() * 300 + 50;
+
+        // ★ 버그 수정: 기본 Matter.js의 렌더러가 중복해서 거대한 이미지를 그리지 못하도록 `render: { visible: false }` 설정!
+        // 모든 실제 고양이 묘사는 아래 'afterRender' 이벤트에서 완전 통제하여 정확한 사이즈로 그립니다.
+        const cat = Bodies.circle(spawnX, 35, radius, {
+            restitution: 0.25, 
+            friction: 0.15,
+            label: 'cat',
+            render: {
+                visible: false // Matter.js의 중복 드로잉 버그 완전 원천 차단
+            }
+        });
+
+        // 커스텀 데이터 기록
+        cat.spawnTime = Date.now();
+        cat.imageSrc = chosenImage;
+        cat.emoji = chosenEmoji;
+        cat.color = chosenColor;
+
+        cats.push(cat);
+        Composite.add(engine.world, cat);
+
+        // 야옹 소리 재생 (소리 파일이 없을 때를 위한 자동 오류 처리 내장)
+        new Audio('meow.mp3').play().catch(() => {});
+    });
+
+    // 직접 드로잉 컨텍스트를 설계하여 투명 PNG 및 폰트 렌더링을 완전히 최적화합니다.
+    Events.on(render, 'afterRender', () => {
+        const ctx = render.context;
+        ctx.save();
+        
+        cats.forEach(cat => {
+            const img = preloadedImages[cat.imageSrc];
+            ctx.translate(cat.position.x, cat.position.y);
+            ctx.rotate(cat.angle);
+
+            if (img && img.complete && img.naturalWidth !== 0) {
+                // 실제 고양이가 렌더링될 때:
+                // 중복 없이 오직 지정된 크기로만 정교하게 그려져 투명 PNG 누끼선이 원래 그대로 깔끔하게 노출됩니다.
+                ctx.drawImage(img, -radius, -radius, radius * 2, radius * 2);
+            } else {
+                // 파일 로드 실패시 이모지 대체 렌더링
+                ctx.fillStyle = cat.color;
+                ctx.strokeStyle = '#3e2723';
+                ctx.lineWidth = 3;
+                
+                ctx.beginPath();
+                ctx.arc(0, 0, radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = '36px Arial';
+                ctx.fillText(cat.emoji, 0, 3);
+            }
+            
+            // 좌표계 초기화 복구
+            ctx.restore();
+            ctx.save();
+        });
+        
+        ctx.restore();
+    });
+
+    gameCanvas.addEventListener('mousedown', (e) => {
+        const rect = gameCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        // 역순 탐색을 수행하여 가장 위에 보이는 고양이를 터치 시 먼저 제거합니다.
+        for (let i = cats.length - 1; i >= 0; i--) {
+            const cat = cats[i];
+            const dist = Math.hypot(cat.position.x - mx, cat.position.y - my);
+            
+            if (dist < radius + 5) { // 판정 버퍼 추가
+                // 대사 리스트 랜덤
+                const shoutTexts = ["캬아아악!", "저리가라!", "하악!", "흥! 만지지마라"];
+                const txt = document.createElement('div');
+                txt.className = 'pop-text';
+                txt.innerText = shoutTexts[Math.floor(Math.random() * shoutTexts.length)];
+                txt.style.left = mx + 'px';
+                txt.style.top = my + 'px';
+                gameCanvas.appendChild(txt);
+                
+                // 애니메이션이 종료되면 DOM에서 제거
+                setTimeout(() => txt.remove(), 600);
+                
+                // 물리 및 게임 상태에서 고양이 분리
+                Composite.remove(engine.world, cat);
+                cats.splice(i, 1);
+                
+                // 하악질 소리 재생
+                new Audio('hiss.mp3').play().catch(()=>{});
+                break;
+            }
+        }
+    });
+
+    Events.on(engine, 'afterUpdate', () => {
+        const now = Date.now();
+        // 낙하한 지 최소 1.5초(1500ms) 이상 지난 안정적인 상태의 고양이들이 한계선을 침범했을 때만 경고 작동!
+        // 버튼 누르고 처음 떨어지는 동안은 주의 알람에 절대 관여하지 않습니다.
+        let isFull = cats.some(c => {
+            const fallElapsedTime = now - c.spawnTime;
+            const isCatOverLimit = c.position.y < limitY;
+            const isPhysicallyStable = Math.abs(c.velocity.y) < 0.25;
+
+            return fallElapsedTime > 1500 && isCatOverLimit && isPhysicallyStable;
+        });
+
+        if (isFull) {
+            warningMsg.style.display = 'block';
+            spawnBtn.disabled = true;
+        } else {
+            warningMsg.style.display = 'none';
+            spawnBtn.disabled = false;
+        }
+    });
+</script>
+</body>
+</html>
